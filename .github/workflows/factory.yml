@@ -36,4 +36,4 @@ jobs:
           git push -u origin "$BRANCH"
           gh pr create --base main --head "$BRANCH" \
             --title "feat(factory): #${ISSUE_NUMBER} ${ISSUE_TITLE}" \
-            --body "Automated draft from issue #${ISSUE_NUMBER}."
+            --body "Closes #${ISSUE_NUMBER}"
