@@ -15,14 +15,16 @@
       </form>
       <p id="summary"></p>
       <ul id="list"></ul>
+      <button id="csv-download" type="button">CSV出力</button>
     </main>
     <script type="module">
-      import { calculateSplit } from './app.js';
+      import { calculateSplit, createCsv } from './app.js';
       const STORAGE_KEY = 'split-memo-entries';
       const entries = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
       const form = document.querySelector('#entry-form');
       const list = document.querySelector('#list');
       const summary = document.querySelector('#summary');
+      const csvDownload = document.querySelector('#csv-download');
 
       const render = () => {
         const res = calculateSplit(entries);
@@ -30,6 +32,7 @@
         list.innerHTML = res.balances
           .map((b) => `<li>${b.name}: 立替${b.amount}円（差額 ${b.diff >= 0 ? '+' : ''}${b.diff}円）</li>`)
           .join('');
+        csvDownload.disabled = res.balances.length === 0;
       };
 
       form.addEventListener('submit', (e) => {
@@ -38,6 +41,19 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
         form.reset();
         render();
+      });
+
+      csvDownload.addEventListener('click', () => {
+        const csv = `\uFEFF${createCsv(entries)}`;
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'split-memo.csv';
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 0);
       });
 
       render();
