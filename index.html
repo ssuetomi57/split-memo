@@ -4,11 +4,203 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>split-memo</title>
+    <style>
+      :root {
+        color: #172033;
+        background: #f4f7fb;
+        font-family: Inter, "Segoe UI", sans-serif;
+        font-synthesis: none;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-height: 100vh;
+        margin: 0;
+        background:
+          radial-gradient(circle at top left, #dbeafe 0, transparent 32rem),
+          #f4f7fb;
+      }
+
+      main {
+        width: min(680px, calc(100% - 32px));
+        margin: 48px auto;
+      }
+
+      h1 {
+        margin: 0 0 24px;
+        font-size: clamp(28px, 6vw, 40px);
+        letter-spacing: -0.04em;
+      }
+
+      .card {
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        border-radius: 20px;
+        background: rgba(255, 255, 255, 0.92);
+        box-shadow: 0 16px 40px rgba(51, 65, 85, 0.10);
+        backdrop-filter: blur(12px);
+      }
+
+      #entry-form {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 150px auto;
+        gap: 12px;
+        padding: 16px;
+      }
+
+      input,
+      button {
+        min-height: 48px;
+        border-radius: 12px;
+        font: inherit;
+      }
+
+      input {
+        width: 100%;
+        border: 1px solid #dbe3ef;
+        padding: 0 14px;
+        color: #172033;
+        background: #fff;
+        outline: none;
+        transition: border-color 150ms ease, box-shadow 150ms ease;
+      }
+
+      input:focus {
+        border-color: #6366f1;
+        box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.12);
+      }
+
+      button {
+        border: 0;
+        padding: 0 18px;
+        cursor: pointer;
+        font-weight: 700;
+        transition: transform 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+      }
+
+      button:not(:disabled):active {
+        transform: translateY(1px);
+      }
+
+      #entry-form button {
+        color: #fff;
+        background: #4f46e5;
+        box-shadow: 0 8px 20px rgba(79, 70, 229, 0.24);
+      }
+
+      #summary {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin: 16px 0;
+        border: 0;
+        padding: 0;
+        background: transparent;
+        box-shadow: none;
+      }
+
+      .summary-item {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 18px;
+      }
+
+      .summary-item span {
+        color: #64748b;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .summary-item strong {
+        font-size: 22px;
+        letter-spacing: -0.02em;
+      }
+
+      #list {
+        display: grid;
+        gap: 10px;
+        margin: 0 0 16px;
+        padding: 0;
+        list-style: none;
+      }
+
+      #list li {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: center;
+        gap: 16px;
+        padding: 16px 18px;
+      }
+
+      .person-name {
+        overflow: hidden;
+        font-weight: 800;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .person-amount,
+      .person-diff {
+        color: #64748b;
+        font-size: 14px;
+        text-align: right;
+      }
+
+      .person-diff {
+        min-width: 96px;
+        font-weight: 800;
+      }
+
+      .person-diff.positive {
+        color: #15803d;
+      }
+
+      .person-diff.negative {
+        color: #dc2626;
+      }
+
+      #csv-download {
+        width: 100%;
+        color: #4338ca;
+        background: #eef2ff;
+      }
+
+      #csv-download:disabled {
+        cursor: not-allowed;
+        opacity: 0.45;
+      }
+
+      @media (max-width: 600px) {
+        main {
+          width: min(100% - 24px, 680px);
+          margin: 24px auto;
+        }
+
+        #entry-form {
+          grid-template-columns: 1fr;
+        }
+
+        #summary {
+          grid-template-columns: 1fr;
+        }
+
+        #list li {
+          grid-template-columns: 1fr auto;
+        }
+
+        .person-diff {
+          grid-column: 2;
+        }
+      }
+    </style>
   </head>
   <body>
     <main>
       <h1>split-memo（割り勘メモ）</h1>
-      <form id="entry-form">
+      <form id="entry-form" class="card">
         <input id="name" placeholder="名前" required />
         <input id="amount" type="number" min="0" placeholder="立替額" required />
         <button type="submit">追加</button>
@@ -28,10 +220,45 @@
 
       const render = () => {
         const res = calculateSplit(entries);
-        summary.textContent = `合計: ${res.total}円 / 1人目安: ${res.perPerson}円`;
-        list.innerHTML = res.balances
-          .map((b) => `<li>${b.name}: 立替${b.amount}円（差額 ${b.diff >= 0 ? '+' : ''}${b.diff}円）</li>`)
-          .join('');
+        summary.replaceChildren();
+
+        const totalItem = document.createElement('div');
+        totalItem.className = 'summary-item card';
+        const totalLabel = document.createElement('span');
+        totalLabel.textContent = '合計';
+        const totalValue = document.createElement('strong');
+        totalValue.textContent = `${res.total.toLocaleString('ja-JP')}円`;
+        totalItem.append(totalLabel, totalValue);
+
+        const perPersonItem = document.createElement('div');
+        perPersonItem.className = 'summary-item card';
+        const perPersonLabel = document.createElement('span');
+        perPersonLabel.textContent = '1人目安';
+        const perPersonValue = document.createElement('strong');
+        perPersonValue.textContent = `${res.perPerson.toLocaleString('ja-JP')}円`;
+        perPersonItem.append(perPersonLabel, perPersonValue);
+        summary.append(totalItem, perPersonItem);
+
+        list.replaceChildren();
+        res.balances.forEach((balance) => {
+          const item = document.createElement('li');
+          item.className = 'card';
+
+          const name = document.createElement('span');
+          name.className = 'person-name';
+          name.textContent = balance.name;
+
+          const amount = document.createElement('span');
+          amount.className = 'person-amount';
+          amount.textContent = `立替 ${balance.amount.toLocaleString('ja-JP')}円`;
+
+          const diff = document.createElement('span');
+          diff.className = `person-diff ${balance.diff >= 0 ? 'positive' : 'negative'}`;
+          diff.textContent = `差額 ${balance.diff >= 0 ? '+' : ''}${balance.diff.toLocaleString('ja-JP')}円`;
+
+          item.append(name, amount, diff);
+          list.append(item);
+        });
         csvDownload.disabled = res.balances.length === 0;
       };
 
