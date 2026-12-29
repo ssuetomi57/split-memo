@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>split-memo</title>
+  </head>
+  <body>
+    <main>
+      <h1>split-memo（割り勘メモ）</h1>
+      <form id="entry-form">
+        <input id="name" placeholder="名前" required />
+        <input id="amount" type="number" min="0" placeholder="立替額" required />
+        <button type="submit">追加</button>
+      </form>
+      <p id="summary"></p>
+      <ul id="list"></ul>
+    </main>
+    <script type="module">
+      import { calculateSplit } from './app.js';
+      const STORAGE_KEY = 'split-memo-entries';
+      const entries = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      const form = document.querySelector('#entry-form');
+      const list = document.querySelector('#list');
+      const summary = document.querySelector('#summary');
+
+      const render = () => {
+        const res = calculateSplit(entries);
+        summary.textContent = `合計: ${res.total}円 / 1人目安: ${res.perPerson}円`;
+        list.innerHTML = res.balances
+          .map((b) => `<li>${b.name}: 立替${b.amount}円（差額 ${b.diff >= 0 ? '+' : ''}${b.diff}円）</li>`)
+          .join('');
+      };
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        entries.push({ name: form.name.value, amount: Number(form.amount.value) });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+        form.reset();
+        render();
+      });
+
+      render();
+    </script>
+  </body>
+</html>
