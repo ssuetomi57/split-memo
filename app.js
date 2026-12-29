@@ -12,3 +12,18 @@ export function calculateSplit(entries) {
   }));
   return { total, perPerson, balances };
 }
+
+export function createCsv(entries) {
+  const escapeCsv = (value) => {
+    const text = String(value);
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+
+  const result = calculateSplit(entries);
+  const rows = [
+    ['名前', '立替額', '差額'],
+    ...result.balances.map((balance) => [balance.name, balance.amount, balance.diff])
+  ];
+
+  return rows.map((row) => row.map(escapeCsv).join(',')).join('\r\n');
+}
