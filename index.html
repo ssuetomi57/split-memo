@@ -45,9 +45,35 @@
 
       #entry-form {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 150px auto;
+        grid-template-columns: minmax(0, 1fr) 140px 110px auto;
         gap: 12px;
         padding: 16px;
+      }
+
+      .rounding-setting {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-top: 16px;
+        padding: 14px 18px;
+      }
+
+      .rounding-setting label {
+        color: #64748b;
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .rounding-setting input {
+        width: 100px;
+        min-height: 40px;
+        text-align: right;
+      }
+
+      .rounding-help {
+        margin-left: auto;
+        color: #64748b;
+        font-size: 12px;
       }
 
       input,
@@ -149,6 +175,55 @@
         text-align: right;
       }
 
+      .person-amount {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .edit-button,
+      .editor-save,
+      .editor-cancel {
+        min-height: 34px;
+        border: 1px solid #dbe3ef;
+        padding: 0 10px;
+        color: #4338ca;
+        background: #eef2ff;
+        font-size: 13px;
+      }
+
+      .person-editor {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .person-editor input {
+        width: 110px;
+        min-height: 38px;
+        padding: 0 8px;
+        text-align: right;
+      }
+
+      .editor-save {
+        border-color: #4f46e5;
+        color: #fff;
+        background: #4f46e5;
+      }
+
+      .editor-cancel {
+        color: #64748b;
+        background: #fff;
+      }
+
+      .editor-ratio {
+        width: 90px !important;
+      }
+
       .person-diff {
         min-width: 96px;
         font-weight: 800;
@@ -183,6 +258,16 @@
           grid-template-columns: 1fr;
         }
 
+        .rounding-setting {
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+
+        .rounding-help {
+          flex-basis: 100%;
+          margin-left: 0;
+        }
+
         #summary {
           grid-template-columns: 1fr;
         }
@@ -201,25 +286,45 @@
     <main>
       <h1>split-memo（割り勘メモ）</h1>
       <form id="entry-form" class="card">
-        <input id="name" placeholder="名前" required />
-        <input id="amount" type="number" min="0" placeholder="立替額" required />
+        <input id="name" placeholder="名前" aria-label="名前" required />
+        <input id="amount" type="number" min="0" placeholder="立替額" aria-label="立替額" required />
+        <input id="ratio" type="number" min="0.01" step="any" value="1" placeholder="負担比率" aria-label="負担比率" required />
         <button type="submit">追加</button>
       </form>
+      <div class="rounding-setting card">
+        <label for="rounding-unit">端数の単位</label>
+        <input id="rounding-unit" type="number" min="1" step="1" value="1" />
+        <span>円</span>
+        <span class="rounding-help">比率に応じた負担目安を最も近い単位に丸めます</span>
+      </div>
       <p id="summary"></p>
       <ul id="list"></ul>
       <button id="csv-download" type="button">CSV出力</button>
     </main>
     <script type="module">
-      import { calculateSplit, createCsv } from './app.js';
+      import { calculateSplit, createCsv, updateEntry } from './app.js';
       const STORAGE_KEY = 'split-memo-entries';
-      const entries = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      const ROUNDING_UNIT_KEY = 'split-memo-rounding-unit';
+      let entries;
+      try {
+        const storedEntries = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        entries = Array.isArray(storedEntries) ? storedEntries : [];
+      } catch {
+        entries = [];
+      }
+      const roundingInput = document.querySelector('#rounding-unit');
+      const storedRoundingUnit = Number(localStorage.getItem(ROUNDING_UNIT_KEY) || '1');
+      let roundingUnit = Number.isInteger(storedRoundingUnit) && storedRoundingUnit > 0
+        ? storedRoundingUnit
+        : 1;
+      roundingInput.value = String(roundingUnit);
       const form = document.querySelector('#entry-form');
       const list = document.querySelector('#list');
       const summary = document.querySelector('#summary');
       const csvDownload = document.querySelector('#csv-download');
 
       const render = () => {
-        const res = calculateSplit(entries);
+        const res = calculateSplit(entries, roundingUnit);
         summary.replaceChildren();
 
         const totalItem = document.createElement('div');
@@ -233,7 +338,7 @@
         const perPersonItem = document.createElement('div');
         perPersonItem.className = 'summary-item card';
         const perPersonLabel = document.createElement('span');
-        perPersonLabel.textContent = '1人目安';
+        perPersonLabel.textContent = '比率1あたり';
         const perPersonValue = document.createElement('strong');
         perPersonValue.textContent = `${res.perPerson.toLocaleString('ja-JP')}円`;
         perPersonItem.append(perPersonLabel, perPersonValue);
@@ -248,9 +353,79 @@
           name.className = 'person-name';
           name.textContent = balance.name;
 
-          const amount = document.createElement('span');
+          const amount = document.createElement('div');
           amount.className = 'person-amount';
-          amount.textContent = `立替 ${balance.amount.toLocaleString('ja-JP')}円`;
+
+          const amountText = document.createElement('span');
+          amountText.textContent = `立替 ${balance.amount.toLocaleString('ja-JP')}円 / 比率 ${balance.ratio}`;
+
+          const editButton = document.createElement('button');
+          editButton.type = 'button';
+          editButton.className = 'edit-button';
+          editButton.textContent = '編集';
+
+          editButton.addEventListener('click', () => {
+            amount.replaceChildren();
+
+            const editor = document.createElement('div');
+            editor.className = 'person-editor';
+
+            const amountInput = document.createElement('input');
+            amountInput.type = 'number';
+            amountInput.min = '0';
+            amountInput.required = true;
+            amountInput.value = String(balance.amount);
+            amountInput.setAttribute('aria-label', `${balance.name}の立替額`);
+
+            const ratioInput = document.createElement('input');
+            ratioInput.type = 'number';
+            ratioInput.min = '0.01';
+            ratioInput.step = 'any';
+            ratioInput.required = true;
+            ratioInput.value = String(balance.ratio);
+            ratioInput.className = 'editor-ratio';
+            ratioInput.setAttribute('aria-label', `${balance.name}の負担比率`);
+
+            const saveButton = document.createElement('button');
+            saveButton.type = 'button';
+            saveButton.className = 'editor-save';
+            saveButton.textContent = '保存';
+
+            const cancelButton = document.createElement('button');
+            cancelButton.type = 'button';
+            cancelButton.className = 'editor-cancel';
+            cancelButton.textContent = '取消';
+
+            saveButton.addEventListener('click', () => {
+              const nextAmount = Number(amountInput.value);
+              const nextRatio = Number(ratioInput.value);
+              if (!amountInput.value || !Number.isFinite(nextAmount) || nextAmount < 0) {
+                amountInput.setCustomValidity('0円以上の金額を入力してください');
+                amountInput.reportValidity();
+                return;
+              }
+              if (!ratioInput.value || !Number.isFinite(nextRatio) || nextRatio <= 0) {
+                ratioInput.setCustomValidity('0より大きい比率を入力してください');
+                ratioInput.reportValidity();
+                return;
+              }
+              const updatedEntries = updateEntry(entries, balance.index, {
+                amount: nextAmount,
+                ratio: nextRatio
+              });
+              entries.splice(0, entries.length, ...updatedEntries);
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+              render();
+            });
+
+            cancelButton.addEventListener('click', render);
+            editor.append(amountInput, ratioInput, saveButton, cancelButton);
+            amount.append(editor);
+            amountInput.focus();
+            amountInput.select();
+          });
+
+          amount.append(amountText, editButton);
 
           const diff = document.createElement('span');
           diff.className = `person-diff ${balance.diff >= 0 ? 'positive' : 'negative'}`;
@@ -264,14 +439,37 @@
 
       form.addEventListener('submit', (e) => {
         e.preventDefault();
-        entries.push({ name: form.name.value, amount: Number(form.amount.value) });
+        entries.push({
+          name: form.querySelector('#name').value,
+          amount: Number(form.querySelector('#amount').value),
+          ratio: Number(form.querySelector('#ratio').value)
+        });
         localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
         form.reset();
+        form.querySelector('#ratio').value = '1';
+        render();
+      });
+
+      roundingInput.addEventListener('input', () => {
+        roundingInput.setCustomValidity('');
+      });
+
+      roundingInput.addEventListener('change', () => {
+        const nextRoundingUnit = Number(roundingInput.value);
+        if (!roundingInput.value || !Number.isInteger(nextRoundingUnit) || nextRoundingUnit < 1) {
+          roundingInput.setCustomValidity('1円以上の整数を入力してください');
+          roundingInput.reportValidity();
+          roundingInput.value = String(roundingUnit);
+          return;
+        }
+        roundingInput.setCustomValidity('');
+        roundingUnit = nextRoundingUnit;
+        localStorage.setItem(ROUNDING_UNIT_KEY, String(roundingUnit));
         render();
       });
 
       csvDownload.addEventListener('click', () => {
-        const csv = `\uFEFF${createCsv(entries)}`;
+        const csv = `\uFEFF${createCsv(entries, roundingUnit)}`;
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
